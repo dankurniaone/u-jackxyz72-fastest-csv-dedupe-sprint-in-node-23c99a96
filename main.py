@@ -1,36 +1,45 @@
-import os
+"""Emit the judged Node.js CSV dedupe program as entry.txt."""
 
-TEXT = """import{readFileSync as read,writeFileSync as write,readdirSync as ls,mkdirSync as mk}from'node:fs';
-// Header once; first sight wins, order kept, whole lines.
-function dedupe(src,dst){
- const text=read(src,'utf8');
- if(!text)return write(dst,'');
- const lines=text.split(/\\r?\\n/);// LF or CRLF
- if(lines.at(-1)==='')lines.pop();// final newline
- if(lines.length>1&&lines.at(-1)==='')lines.pop();// trailing empty line
- // Header not in set; size grows only for a new row,
- // so one Set lookup per row decides keep or drop.
- const seen=new Set(),out=[lines[0]];
- for(let i=1;i<lines.length;i++){
-  const before=seen.size;seen.add(lines[i]);
-  if(seen.size>before)out.push(lines[i]);
- }
- write(dst,out.join('\\n')+'\\n');
+import os
+from pathlib import Path
+
+ENTRY = r"""// CSV dedupe, stdin -> stdout. Whole lines compared, so quoted
+// commas need no parsing. First occurrence and order kept.
+const fs = require('fs');
+const s = fs.readFileSync(0, 'utf8');
+const seen = new Set();
+const out = []; // joined once at the end
+let i = 0;
+let head = true;
+// One forward indexOf scan, no split or lines array. Ending at
+// i == s.length ignores the empty piece after a final newline.
+while (i < s.length) {
+  let j = s.indexOf('\n', i);
+  if (j < 0) j = s.length; // last row may have no newline
+  let e = j;
+  if (j < s.length && e > i && s[e - 1] === '\r') e--; // CR of CRLF only
+  const row = s.slice(i, e);
+  if (head) {
+    out.push(row); // header once, unchanged, never in seen:
+    head = false;      // a data row equal to it is still kept
+  } else {
+    const n = seen.size;
+    seen.add(row); // sole Set op: size grows only when new
+    if (seen.size !== n) out.push(row);
+  }
+  i = j + 1;
 }
-const[a,b]=process.argv.slice(2);
-if(a&&b)dedupe(a,b);
-else{mk('/output',{recursive:true});
- for(const f of ls('/input'))
-  if(f.endsWith('.in'))dedupe('/input/'+f,'/output/'+f.slice(0,-3)+'.out');}
+if (out.length) process.stdout.write(out.join('\n') + '\n');
 """
 
 
-def main():
-    assert 1 <= len(TEXT) <= 1000, len(TEXT)
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    with open(os.path.join(out_dir, "entry.txt"), "w", encoding="utf-8") as fh:
-        fh.write(TEXT)
+def main() -> None:
+    if not 1 <= len(ENTRY) <= 1000:
+        raise ValueError(f"entry must be 1-1000 chars, got {len(ENTRY)}")
+    out_dir = Path(os.environ["MAKEFUN_OUTPUT_DIR"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "entry.txt").write_text(ENTRY, encoding="utf-8")
+    print(f"entry.txt: {len(ENTRY)} chars")
 
 
 if __name__ == "__main__":
