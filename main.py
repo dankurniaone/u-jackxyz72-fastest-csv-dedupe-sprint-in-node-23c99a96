@@ -3,33 +3,29 @@
 import os
 from pathlib import Path
 
-ENTRY = r"""// CSV dedupe, stdin -> stdout. Whole lines compared, so quoted
-// commas need no parsing. First occurrence and order kept.
-const fs = require('fs');
-const s = fs.readFileSync(0, 'utf8');
-const seen = new Set();
-const out = []; // joined once at the end
-let i = 0;
-let head = true;
-// One forward indexOf scan, no split or lines array. Ending at
-// i == s.length ignores the empty piece after a final newline.
-while (i < s.length) {
-  let j = s.indexOf('\n', i);
-  if (j < 0) j = s.length; // last row may have no newline
-  let e = j;
-  if (j < s.length && e > i && s[e - 1] === '\r') e--; // CR of CRLF only
-  const row = s.slice(i, e);
-  if (head) {
-    out.push(row); // header once, unchanged, never in seen:
-    head = false;      // a data row equal to it is still kept
-  } else {
-    const n = seen.size;
-    seen.add(row); // sole Set op: size grows only when new
-    if (seen.size !== n) out.push(row);
-  }
-  i = j + 1;
-}
-if (out.length) process.stdout.write(out.join('\n') + '\n');
+ENTRY = r"""// main.mjs — CSV dedupe: header once unchanged, exact duplicate
+// rows dropped, first occurrence and order kept. Whole lines
+// compared, so quoted commas need no parsing.
+import fs from'node:fs';
+const dedupe=s=>{
+ const seen=new Set(),out=[];let i=0,head=true;
+ // One scan, no lines array; stopping at i==s.length drops the
+ // empty piece after a final newline.
+ while(i<s.length){
+  let j=s.indexOf('\n',i);if(j<0)j=s.length;
+  const row=s.slice(i,s[j-1]=='\r'?j-1:j); // CRLF: drop CR
+  if(head){out.push(row);head=false} // header stays out of seen,
+  else{const n=seen.size;seen.add(row); // so a data row equal to
+   if(seen.size>n)out.push(row)} // it survives; one Set op/row
+  i=j+1;
+ }
+ return out.length?out.join('\n')+'\n':'';
+};
+// /input/<id>.in -> /output/<id>.out
+fs.mkdirSync('/output',{recursive:true});
+for(const f of fs.readdirSync('/input'))if(f.endsWith('.in'))
+ fs.writeFileSync('/output/'+f.slice(0,-3)+'.out',
+  dedupe(fs.readFileSync('/input/'+f,'utf8')));
 """
 
 
