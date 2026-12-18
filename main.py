@@ -3,23 +3,24 @@
 import os
 from pathlib import Path
 
-ENTRY = r"""// main.mjs — CSV dedupe: header once unchanged, exact duplicate
-// rows dropped, first occurrence and order kept. Whole lines
-// compared, so quoted commas need no parsing.
+ENTRY = r"""// main.mjs — CSV dedupe: header once, exact duplicate rows
+// dropped, first occurrence/order kept. Whole lines compared.
 import fs from'node:fs';
 const dedupe=s=>{
- const seen=new Set(),out=[];let i=0,head=true;
- // One scan, no lines array; stopping at i==s.length drops the
- // empty piece after a final newline.
- while(i<s.length){
-  let j=s.indexOf('\n',i);if(j<0)j=s.length;
-  const row=s.slice(i,s[j-1]=='\r'?j-1:j); // CRLF: drop CR
-  if(head){out.push(row);head=false} // header stays out of seen,
-  else{const n=seen.size;seen.add(row); // so a data row equal to
-   if(seen.size>n)out.push(row)} // it survives; one Set op/row
+ if(!s)return'';
+ const L=s.length;let j=s.indexOf('\n');if(j<0)j=L;
+ // Header hoisted, kept out of seen: equal data row survives.
+ let out=s.slice(0,s[j-1]=='\r'?j-1:j)+'\n',i=j+1;
+ const seen=new Set();
+ // One scan; i==L drops the piece after a final newline.
+ while(i<L){
+  j=s.indexOf('\n',i);if(j<0)j=L;
+  const row=s.slice(i,s[j-1]=='\r'?j-1:j);
+  const n=seen.size;seen.add(row); // one Set op per row
+  if(seen.size>n)out+=row+'\n'; // rope concat, no join pass
   i=j+1;
  }
- return out.length?out.join('\n')+'\n':'';
+ return out;
 };
 // /input/<id>.in -> /output/<id>.out
 fs.mkdirSync('/output',{recursive:true});
