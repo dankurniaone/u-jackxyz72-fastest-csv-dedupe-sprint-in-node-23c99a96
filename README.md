@@ -18,5 +18,6 @@ still kept, since the header never enters the seen set. One trailing
 empty line is ignored, CRLF input works, and every output line ends
 with a newline.
 
-One forward scan with no lines array, one `Set` operation per row,
-one join at the end. No dependencies beyond `node:fs`.
+One forward `indexOf` scan with no lines array, one `Set` lookup
+per row, output built by string concat. The entry is 712 chars.
+No dependencies beyond `node:fs`.

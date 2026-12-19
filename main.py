@@ -3,30 +3,23 @@
 import os
 from pathlib import Path
 
-ENTRY = r"""// main.mjs — CSV dedupe: header once, exact duplicate rows
-// dropped, first occurrence/order kept. Whole lines compared.
+ENTRY = r"""// Header once, first occurrence kept, exact duplicates dropped.
+// Whole lines compared; one indexOf scan, no split array.
 import fs from'node:fs';
-const dedupe=s=>{
- if(!s)return'';
- const L=s.length;let j=s.indexOf('\n');if(j<0)j=L;
- // Header hoisted, kept out of seen: equal data row survives.
- let out=s.slice(0,s[j-1]=='\r'?j-1:j)+'\n',i=j+1;
- const seen=new Set();
- // One scan; i==L drops the piece after a final newline.
- while(i<L){
-  j=s.indexOf('\n',i);if(j<0)j=L;
-  const row=s.slice(i,s[j-1]=='\r'?j-1:j);
-  const n=seen.size;seen.add(row); // one Set op per row
-  if(seen.size>n)out+=row+'\n'; // rope concat, no join pass
-  i=j+1;
- }
- return out;
-};
-// /input/<id>.in -> /output/<id>.out
 fs.mkdirSync('/output',{recursive:true});
-for(const f of fs.readdirSync('/input'))if(f.endsWith('.in'))
- fs.writeFileSync('/output/'+f.slice(0,-3)+'.out',
-  dedupe(fs.readFileSync('/input/'+f,'utf8')));
+for(const f of fs.readdirSync('/input'))if(f.endsWith('.in')){
+ const s=fs.readFileSync('/input/'+f,'utf8'),seen=new Set();
+ let j=s.indexOf('\n');if(j<0)j=s.length;
+ // Header not in seen, so an equal data row survives.
+ let o=s?s.slice(0,s[j-1]=='\r'?j-1:j)+'\n':'';
+ for(let i=j+1;i<s.length;i=j+1){
+  j=s.indexOf('\n',i);if(j<0)j=s.length;
+  const r=s.slice(i,s[j-1]=='\r'?j-1:j),z=seen.size;
+  seen.add(r); // one lookup per row
+  if(seen.size>z)o+=r+'\n';
+ }
+ fs.writeFileSync('/output/'+f.slice(0,-3)+'.out',o);
+}
 """
 
 
